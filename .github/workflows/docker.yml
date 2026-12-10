@@ -82,7 +82,9 @@ jobs:
           file: Dockerfile
           target: runtime
           platforms: ${{ (github.ref_type == 'tag' || github.event_name == 'schedule') && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          pull: true
           push: true
+          no-cache-filters: os-packages
           build-args: |
             PHP_VERSION=${{ matrix.php_version }}
           cache-from: type=gha,scope=${{ matrix.php_version }}-prod
@@ -102,7 +104,9 @@ jobs:
           file: Dockerfile
           target: dev
           platforms: ${{ (github.ref_type == 'tag' || github.event_name == 'schedule') && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          pull: true
           push: true
+          no-cache-filters: os-packages
           build-args: |
             PHP_VERSION=${{ matrix.php_version }}
           cache-from: type=gha,scope=${{ matrix.php_version }}-dev

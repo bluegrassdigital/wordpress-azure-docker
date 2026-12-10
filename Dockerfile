@@ -21,26 +21,8 @@ RUN set -eux; \
 	install -Dm755 /usr/bin/unison /out/unison; \
 	if [ -x /usr/bin/unison-fsmonitor ]; then install -Dm755 /usr/bin/unison-fsmonitor /out/unison-fsmonitor; else echo 'echo "unison-fsmonitor not available; unison will still function"' > /out/unison-fsmonitor && chmod +x /out/unison-fsmonitor; fi
 
-# --- Final runtime image ---
-FROM php:${PHP_VERSION}-apache-bookworm AS runtime
-
-ARG OCI_TITLE="wordpress-azure"
-ARG OCI_DESCRIPTION="WordPress on php-apache with Azure-specific tooling (AzCopy), Unison sync, New Relic, SSH, and supervisord"
-ARG OCI_SOURCE="https://hub.docker.com/r/bluegrassdigital/wordpress-azure-sync"
-ARG OCI_VENDOR="Bluegrass Digital"
-ARG OCI_LICENSES="MIT"
-
-LABEL org.opencontainers.image.title="$OCI_TITLE" \
-	org.opencontainers.image.description="$OCI_DESCRIPTION" \
-	org.opencontainers.image.source="$OCI_SOURCE" \
-	org.opencontainers.image.vendor="$OCI_VENDOR" \
-	org.opencontainers.image.licenses="$OCI_LICENSES"
-
-COPY --from=ghcr.io/mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
-
-RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
-
-# persistent dependencies
+# Refresh Bookworm packages independently of the application layers.
+FROM php:${PHP_VERSION}-apache-bookworm AS os-packages
 RUN set -eux; \
 	apt-get update; \
 	apt-get -y upgrade; \
@@ -59,7 +41,32 @@ RUN set -eux; \
 		rsync \
 		ca-certificates; \
 	apt-get -y autoremove; \
+	# DLA-4978-1 fixes CVE-2026-137827 in Debian Bookworm.
+	apache_version="$(dpkg-query -W -f='${Version}' apache2-bin)"; \
+	if ! dpkg --compare-versions "$apache_version" ge '2.4.72-1~deb12u1'; then \
+	  echo "apache2-bin $apache_version is older than the Bookworm security fix (2.4.72-1~deb12u1)" >&2; \
+	  exit 1; \
+	fi; \
 	rm -rf /var/lib/apt/lists/*
+
+# --- Final runtime image ---
+FROM os-packages AS runtime
+
+ARG OCI_TITLE="wordpress-azure"
+ARG OCI_DESCRIPTION="WordPress on php-apache with Azure-specific tooling (AzCopy), Unison sync, New Relic, SSH, and supervisord"
+ARG OCI_SOURCE="https://hub.docker.com/r/bluegrassdigital/wordpress-azure-sync"
+ARG OCI_VENDOR="Bluegrass Digital"
+ARG OCI_LICENSES="MIT"
+
+LABEL org.opencontainers.image.title="$OCI_TITLE" \
+	org.opencontainers.image.description="$OCI_DESCRIPTION" \
+	org.opencontainers.image.source="$OCI_SOURCE" \
+	org.opencontainers.image.vendor="$OCI_VENDOR" \
+	org.opencontainers.image.licenses="$OCI_LICENSES"
+
+COPY --from=ghcr.io/mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
+
+RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 
 # tools: wp-cli and AzCopy
 RUN set -eux; \
